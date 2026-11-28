@@ -1,0 +1,11 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "latestVersion": "1.0.0",
+  "apkUrl": "https://github.com/MuzRC/SDProbe/releases/download/v1.0.0/SDProbe-v1.0.0-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/SDProbe/releases/download/v1.0.0/SDProbe-v1.0.0-signed.apk",
+  "size": -1,
+  "sha256": "",
+  "releaseNotes": "- Versi asas Fasa 1 SDProbe (Enjin Rust JNI + Sistem Kemaskini Manual).",
+  "updatedAt": "2026-11-28"
+}
