@@ -15,7 +15,7 @@
     <!-- Kebenaran pasang APK kemaskini -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Kebenaran storan hibrid (Fasa 2+) -->
+    <!-- Kebenaran storan hibrid -->
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
@@ -45,9 +45,16 @@
             </intent-filter>
         </activity>
 
-        <!-- Servis muat turun latar belakang (fail tunggal) -->
+        <!-- Servis muat turun kemaskini latar belakang (fail tunggal) -->
         <service
             android:name=".core.updater.UpdateDownloadService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Servis ujian Fake Capacity & Speed Benchmark (WakeLock + dataSync) -->
+        <service
+            android:name=".feature.test.TestForegroundService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

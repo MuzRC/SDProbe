@@ -55,8 +55,13 @@ import com.muz.sdprobe.core.updater.UpdateStateBus
 import com.muz.sdprobe.feature.info.InfoScreen
 import com.muz.sdprobe.feature.info.InfoViewModel
 import com.muz.sdprobe.feature.placeholder.PhasePlaceholderTab
+import com.muz.sdprobe.feature.test.TestRunState
+import com.muz.sdprobe.feature.test.TestScreen
+import com.muz.sdprobe.feature.test.TestStateBus
+import com.muz.sdprobe.feature.test.TestViewModel
 import com.muz.sdprobe.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,8 +76,11 @@ fun MainScaffold(
     val scope = rememberCoroutineScope()
 
     val infoViewModel: InfoViewModel = viewModel()
+    val testViewModel: TestViewModel = viewModel()
+
     val storageState by infoViewModel.snapshot.collectAsState()
     val updateState by UpdateStateBus.state.collectAsState()
+    val testRunState by TestStateBus.state.collectAsState()
 
     var selectedTab by remember { mutableStateOf(NavigationTab.INFO) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -231,7 +239,7 @@ fun MainScaffold(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Bar ringkas jika muat turun berjalan di latar belakang
+            // Bar ringkas jika muat turun kemaskini berjalan di latar belakang
             val dl = updateState as? UpdateState.Downloading
             if (dl != null && !showUpdateDialog) {
                 Surface(
@@ -256,14 +264,41 @@ fun MainScaffold(
                 }
             }
 
+            // Bar ringkas jika ujian SD card sedang berjalan dan pengguna berada di tab lain
+            val runningTest = testRunState as? TestRunState.Running
+            if (runningTest != null && selectedTab != NavigationTab.TEST) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedTab = NavigationTab.TEST }
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "%s (%d%% • %.1f MB/s) — tekan untuk buka",
+                                runningTest.stageTitle,
+                                (runningTest.progressFraction * 100).toInt(),
+                                runningTest.currentSpeedMbps
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        LinearProgressIndicator(
+                            progress = { runningTest.progressFraction.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                        )
+                    }
+                }
+            }
+
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedTab) {
                     NavigationTab.INFO -> InfoScreen(viewModel = infoViewModel)
-                    NavigationTab.TEST -> PhasePlaceholderTab(
-                        title = "Ujian Ketulenan & Kelajuan",
-                        phaseLabel = "Dijadualkan untuk Fasa 3",
-                        description = "Fake Capacity Test (Write & Verify anti-cache) serta Speed Benchmark Sequential & Random 4K menerusi enjin Rust."
-                    )
+                    NavigationTab.TEST -> TestScreen(viewModel = testViewModel)
                     NavigationTab.AUDIT -> PhasePlaceholderTab(
                         title = "Audit Fail Mendalam",
                         phaseLabel = "Dijadualkan untuk Fasa 4",

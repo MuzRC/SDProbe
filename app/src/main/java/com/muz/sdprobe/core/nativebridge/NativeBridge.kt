@@ -1,8 +1,17 @@
 package com.muz.sdprobe.core.nativebridge
 
+import androidx.annotation.Keep
+
+@Keep
+fun interface NativeProgressCallback {
+    @Keep
+    fun onProgress(done: Long, total: Long, speedMbps: Double)
+}
+
 /**
  * Jambatan tunggal Kotlin <-> Rust (JNI).
- * Semua fungsi berat I/O & hashing pada fasa seterusnya akan melalui kelas ini.
+ * Rust hanya meminjam File Descriptor (ManuallyDrop) tanpa menutupnya;
+ * Kotlin menutup ParcelFileDescriptor dengan selamat dalam blok .use {}.
  */
 object NativeBridge {
 
@@ -45,8 +54,67 @@ object NativeBridge {
         return if (isLoaded) nativeIsCancelled() else false
     }
 
+    fun writeVerifyFile(
+        fd: Int,
+        fileIndex: Int,
+        targetBytes: Long,
+        sessionSeed: Long,
+        callback: NativeProgressCallback?
+    ): String {
+        if (!isLoaded) {
+            return """{"error":"Enjin Rust tidak dimuatkan"}"""
+        }
+        return nativeWriteVerifyFile(fd, fileIndex, targetBytes, sessionSeed, callback)
+    }
+
+    fun verifyFile(
+        fd: Int,
+        fileIndex: Int,
+        expectedBytes: Long,
+        sessionSeed: Long,
+        callback: NativeProgressCallback?
+    ): String {
+        if (!isLoaded) {
+            return """{"error":"Enjin Rust tidak dimuatkan"}"""
+        }
+        return nativeVerifyFile(fd, fileIndex, expectedBytes, sessionSeed, callback)
+    }
+
+    fun runSpeedBenchmark(
+        fd: Int,
+        testBytes: Long,
+        callback: NativeProgressCallback?
+    ): String {
+        if (!isLoaded) {
+            return """{"error":"Enjin Rust tidak dimuatkan"}"""
+        }
+        return nativeRunSpeedBenchmark(fd, testBytes, callback)
+    }
+
     private external fun nativeEngineInfo(): String
     private external fun nativeRequestCancel()
     private external fun nativeResetCancel()
     private external fun nativeIsCancelled(): Boolean
+
+    private external fun nativeWriteVerifyFile(
+        fd: Int,
+        fileIndex: Int,
+        targetBytes: Long,
+        sessionSeed: Long,
+        callback: NativeProgressCallback?
+    ): String
+
+    private external fun nativeVerifyFile(
+        fd: Int,
+        fileIndex: Int,
+        expectedBytes: Long,
+        sessionSeed: Long,
+        callback: NativeProgressCallback?
+    ): String
+
+    private external fun nativeRunSpeedBenchmark(
+        fd: Int,
+        testBytes: Long,
+        callback: NativeProgressCallback?
+    ): String
 }
