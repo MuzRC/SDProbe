@@ -153,9 +153,11 @@ class ShizukuShellService : IShizukuShellService.Stub {
     private fun findMatchingDiskId(smDisksOut: String, volumeId: String): String {
         val disks = smDisksOut.lines().map { it.trim() }.filter { it.startsWith("disk:") }
         if (disks.isEmpty()) return ""
-        val volMajor = volumeId.removePrefix("public:").substringBefore(",")
+        val volMajor = volumeId.removePrefix("public:").split(Regex("[,:]")).firstOrNull().orEmpty()
         if (volMajor.isNotBlank()) {
-            val match = disks.firstOrNull { it.startsWith("disk:$volMajor,") }
+            val match = disks.firstOrNull {
+                it.startsWith("disk:$volMajor:") || it.startsWith("disk:$volMajor,")
+            }
             if (match != null) return match
         }
         return disks.first()

@@ -248,18 +248,17 @@ fun HardwareCidCard(
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = CidReadStatus.SELINUX_BLOCKED.label,
+                            text = "${CidReadStatus.SELINUX_BLOCKED.label} (Sekatan Biasa ROM)",
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.error
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
-                        text = cid?.note?.ifBlank { null }
-                            ?: "ROM Android peranti menyekat bacaan fail CID mentah walaupun Shizuku aktif. Fungsi imbasan & format tetap berfungsi.",
+                        text = "${cid?.note?.ifBlank { "ROM menyekat bacaan CID mentah pada mod ADB." } ?: "ROM menyekat bacaan CID mentah pada mod ADB."} Ini bukan kerosakan kad — semua ujian, audit & format tetap berfungsi penuh.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

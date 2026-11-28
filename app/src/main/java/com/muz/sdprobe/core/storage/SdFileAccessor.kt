@@ -13,13 +13,17 @@ data class ResidualTestInfo(
 )
 
 /**
- * Mengurus akses fail hibrid untuk folder ujian `.sdprobe_test` di kad SD:
- * - Mengutamakan fail langsung (All Files Access) untuk kelajuan maksimum jika dibenarkan kernel.
- * - Beralih automatik ke SAF (DocumentFile + ContentResolver) apabila menggunakan mod Standard.
+ * Mengurus akses fail hibrid untuk ujian SD card (Fake Capacity & Speed Benchmark):
+ * 1. Direct I/O pada akar SD card jika kernel/ROM benarkan.
+ * 2. Direct I/O pada folder khas aplikasi di SD card (getExternalFilesDirs ->
+ *    /storage/<UUID>/Android/data/com.muz.sdprobe/files/sdprobe_test) — sentiasa dibenarkan
+ *    pada Android 11–17 tanpa perlu SAF dan menguji ruang bebas partition SD yang sama.
+ * 3. SAF (DocumentFile + File Descriptor) sebagai sandaran terakhir.
  */
 object SdFileAccessor {
 
     const val TEST_FOLDER_NAME = ".sdprobe_test"
+    private const val APP_TEST_SUBDIR = "sdprobe_test"
 
     sealed interface TestWorkspace {
         fun openOrCreate(fileName: String, mode: String): ParcelFileDescriptor?
@@ -30,9 +34,9 @@ object SdFileAccessor {
     }
 
     private class DirectWorkspace(
-        private val rootDir: File
+        private val rootDir: File,
+        override val accessModeLabel: String
     ) : TestWorkspace {
-        override val accessModeLabel: String = "Direct I/O (All Files)"
 
         override fun openOrCreate(fileName: String, mode: String): ParcelFileDescriptor? {
             if (!rootDir.exists()) rootDir.mkdirs()
@@ -135,16 +139,58 @@ object SdFileAccessor {
         }
     }
 
+    /**
+     * Mencari direktori rasmi milik aplikasi pada kad SD luaran sasaran melalui getExternalFilesDirs(null).
+     * Direktori ini sentiasa boleh ditulis secara Direct POSIX oleh aplikasi walaupun ROM menyekat akar SD.
+     */
+    fun findAppSpecificSdDir(context: Context, card: SdCardInfo): File? {
+        val dirs = try {
+            context.getExternalFilesDirs(null)
+        } catch (_: Throwable) {
+            return null
+        }
+
+        val mountPrefix = card.mountPath?.trimEnd('/')
+        val uuid = card.uuid
+
+        for (dir in dirs) {
+            if (dir == null) continue
+            val path = dir.absolutePath
+            // Abaikan storan dalaman (/storage/emulated/0/...)
+            if (path.startsWith("/storage/emulated/", ignoreCase = true)) continue
+
+            val matchesMount = !mountPrefix.isNullOrBlank() &&
+                path.startsWith("$mountPrefix/", ignoreCase = true)
+            val matchesUuid = !uuid.isNullOrBlank() &&
+                path.contains("/$uuid/", ignoreCase = true)
+
+            if (matchesMount || matchesUuid) {
+                return dir
+            }
+        }
+        return null
+    }
+
     fun openWorkspace(context: Context, card: SdCardInfo): Result<TestWorkspace> {
-        // 1. Cuba Direct I/O dahulu jika ada All Files Access dan laluan boleh tulis
+        // 1. Cuba Direct I/O pada akar kad SD dahulu jika All Files Access aktif
         if (card.hasAllFilesAccess && !card.mountPath.isNullOrBlank()) {
-            val testDir = File(card.mountPath, TEST_FOLDER_NAME)
-            if (probeDirectWrite(testDir)) {
-                return Result.success(DirectWorkspace(testDir))
+            val rootTestDir = File(card.mountPath, TEST_FOLDER_NAME)
+            if (probeDirectWrite(rootTestDir)) {
+                return Result.success(DirectWorkspace(rootTestDir, "Direct I/O (All Files)"))
             }
         }
 
-        // 2. Beralih kepada SAF jika izin TreeUri telah diberikan
+        // 2. Sandaran Direct I/O pada folder khas aplikasi di atas kad SD yang sama
+        //    (selamat merentas sekatan FUSE akar SD pada ColorOS / RealmeUI / MIUI / Android 11-17)
+        val appSdBase = findAppSpecificSdDir(context, card)
+        if (appSdBase != null) {
+            val appTestDir = File(appSdBase, APP_TEST_SUBDIR)
+            if (probeDirectWrite(appTestDir)) {
+                return Result.success(DirectWorkspace(appTestDir, "Direct I/O (App SD Dir)"))
+            }
+        }
+
+        // 3. Sandaran SAF jika pengguna telah memilih sub-folder pada kad SD
         val safUri: Uri? = card.safTreeUri
         if (safUri != null) {
             val rootDoc = DocumentFile.fromTreeUri(context, safUri)
@@ -159,43 +205,64 @@ object SdFileAccessor {
 
         return Result.failure(
             IllegalStateException(
-                "Tiada akses tulis ke kad SD. Sila beri izin SAF atau All Files Access di Tab Info terlebih dahulu."
+                "ROM menyekat penulisan langsung pada akar kad SD dan direktori aplikasi SD tidak tersedia. Sila pilih satu folder (cth: cipta folder SDProbe) melalui butang 'Pilih SAF' di Tab Info."
             )
         )
     }
 
     fun inspectResidualTestFolder(context: Context, card: SdCardInfo?): ResidualTestInfo {
         if (card == null) return ResidualTestInfo()
+        var totalFiles = 0
+        var totalBytes = 0L
+        var anyExists = false
 
+        // Semak akar kad SD
         if (card.hasAllFilesAccess && !card.mountPath.isNullOrBlank()) {
             val dir = File(card.mountPath, TEST_FOLDER_NAME)
             if (dir.exists() && dir.isDirectory) {
                 val children = dir.listFiles().orEmpty()
-                val total = children.sumOf { if (it.isFile) it.length() else 0L }
-                return ResidualTestInfo(
-                    exists = true,
-                    fileCount = children.size,
-                    totalBytes = total
-                )
+                if (children.isNotEmpty()) {
+                    anyExists = true
+                    totalFiles += children.size
+                    totalBytes += children.sumOf { if (it.isFile) it.length() else 0L }
+                }
             }
         }
 
+        // Semak folder khas aplikasi di kad SD
+        val appSdBase = findAppSpecificSdDir(context, card)
+        if (appSdBase != null) {
+            val appTestDir = File(appSdBase, APP_TEST_SUBDIR)
+            if (appTestDir.exists() && appTestDir.isDirectory) {
+                val children = appTestDir.listFiles().orEmpty()
+                if (children.isNotEmpty()) {
+                    anyExists = true
+                    totalFiles += children.size
+                    totalBytes += children.sumOf { if (it.isFile) it.length() else 0L }
+                }
+            }
+        }
+
+        // Semak SAF
         val safUri = card.safTreeUri
         if (safUri != null) {
             val rootDoc = DocumentFile.fromTreeUri(context, safUri)
             val dir = rootDoc?.findFile(TEST_FOLDER_NAME)
             if (dir != null && dir.exists()) {
                 val children = dir.listFiles()
-                val total = children.sumOf { if (it.isFile) it.length() else 0L }
-                return ResidualTestInfo(
-                    exists = true,
-                    fileCount = children.size,
-                    totalBytes = total
-                )
+                if (children.isNotEmpty()) {
+                    anyExists = true
+                    totalFiles += children.size
+                    totalBytes += children.sumOf { if (it.isFile) it.length() else 0L }
+                }
             }
         }
 
-        return ResidualTestInfo()
+        return ResidualTestInfo(
+            exists = anyExists,
+            fileCount = totalFiles,
+            totalBytes = totalBytes
+        )
     }
 
     fun cleanResidualTestFolder(context: Context, card: SdCardInfo?): Boolean {
@@ -204,8 +271,16 @@ object SdFileAccessor {
 
         if (card.hasAllFilesAccess && !card.mountPath.isNullOrBlank()) {
             val dir = File(card.mountPath, TEST_FOLDER_NAME)
-            if (dir.exists()) {
-                cleaned = dir.deleteRecursively()
+            if (dir.exists() && dir.deleteRecursively()) {
+                cleaned = true
+            }
+        }
+
+        val appSdBase = findAppSpecificSdDir(context, card)
+        if (appSdBase != null) {
+            val appTestDir = File(appSdBase, APP_TEST_SUBDIR)
+            if (appTestDir.exists() && appTestDir.deleteRecursively()) {
+                cleaned = true
             }
         }
 
@@ -225,7 +300,7 @@ object SdFileAccessor {
     private fun probeDirectWrite(testDir: File): Boolean {
         return try {
             if (!testDir.exists() && !testDir.mkdirs()) return false
-            val probe = File(testDir, ".probe_rw")
+            val probe = File(testDir, "probe_rw.tmp")
             probe.writeBytes(byteArrayOf(1, 2, 3, 4))
             val ok = probe.exists() && probe.length() == 4L
             probe.delete()

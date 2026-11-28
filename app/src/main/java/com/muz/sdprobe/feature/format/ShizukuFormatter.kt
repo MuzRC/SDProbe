@@ -7,11 +7,12 @@ import com.muz.sdprobe.core.storage.ShizukuManager
 /**
  * Menjalankan arahan format sistem Android rasmi melalui Shizuku (`sm format` / `sm partition`)
  * dengan pengesahan ketat supaya MUSTAHIL menyentuh storan dalaman peranti.
+ * Menyokong kedua-dua format pemisah Android: titik bertindih (public:179:1) dan koma (public:179,1).
  */
 object ShizukuFormatter {
 
-    private val SAFE_VOLUME_REGEX = Regex("^public:[0-9]+,[0-9]+$")
-    private val SAFE_DISK_REGEX = Regex("^disk:[0-9]+,[0-9]+$")
+    private val SAFE_VOLUME_REGEX = Regex("^public:[0-9]+[,:][0-9]+$")
+    private val SAFE_DISK_REGEX = Regex("^disk:[0-9]+[,:][0-9]+$")
 
     data class FormatExecutionResult(
         val success: Boolean,
@@ -38,7 +39,7 @@ object ShizukuFormatter {
         if (!SAFE_VOLUME_REGEX.matches(volumeId)) {
             return FormatExecutionResult(
                 false,
-                "ID volume '$volumeId' ditolak oleh penapis keselamatan (mesti berbentuk public:X,Y).",
+                "ID volume '$volumeId' ditolak oleh penapis keselamatan (mesti berbentuk public:X:Y atau public:X,Y).",
                 ""
             )
         }
@@ -84,7 +85,7 @@ object ShizukuFormatter {
         if (!SAFE_DISK_REGEX.matches(diskId)) {
             return FormatExecutionResult(
                 false,
-                "ID disk '$diskId' ditolak oleh penapis keselamatan (mesti berbentuk disk:X,Y).",
+                "ID disk '$diskId' ditolak oleh penapis keselamatan (mesti berbentuk disk:X:Y atau disk:X,Y).",
                 ""
             )
         }
@@ -154,12 +155,16 @@ object ShizukuFormatter {
         val disks = disksOut.lines().map { it.trim() }.filter { SAFE_DISK_REGEX.matches(it) }
         if (disks.isEmpty()) return null
 
-        // Cuba padankan nombor major daripada public volume ID
+        // Cuba padankan nombor major daripada public volume ID (cth: public:179:1 -> 179)
         val volId = resolveVerifiedPublicVolumeId(uuid, cachedVolumeId)
         if (!volId.isNullOrBlank()) {
-            val major = volId.removePrefix("public:").substringBefore(",")
-            val matched = disks.firstOrNull { it.startsWith("disk:$major,") }
-            if (matched != null) return matched
+            val major = volId.removePrefix("public:").split(Regex("[,:]")).firstOrNull().orEmpty()
+            if (major.isNotBlank()) {
+                val matched = disks.firstOrNull {
+                    it.startsWith("disk:$major:") || it.startsWith("disk:$major,")
+                }
+                if (matched != null) return matched
+            }
         }
 
         if (!cachedDiskId.isNullOrBlank() && cachedDiskId in disks) {

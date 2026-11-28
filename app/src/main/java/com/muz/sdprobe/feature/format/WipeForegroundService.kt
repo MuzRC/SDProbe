@@ -21,6 +21,7 @@ import com.muz.sdprobe.core.nativebridge.NativeBridge
 import com.muz.sdprobe.core.nativebridge.NativeProgressCallback
 import com.muz.sdprobe.core.storage.MountAccessState
 import com.muz.sdprobe.core.storage.SdCardInfo
+import com.muz.sdprobe.core.storage.SdFileAccessor
 import com.muz.sdprobe.core.storage.StorageRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,12 +121,16 @@ class WipeForegroundService : Service() {
 
         val startMs = System.currentTimeMillis()
 
-        // Tentukan laluan akses (Direct I/O jika boleh tulis, atau SAF)
-        val useDirect = canWriteDirectly(card)
+        // Tentukan laluan akses (Direct I/O akar -> App SD Dir -> SAF)
+        val canWriteRoot = canWriteDirectly(card)
+        val appSdBase = SdFileAccessor.findAppSpecificSdDir(applicationContext, card)
+        val canWriteAppSd = appSdBase != null && canWriteDir(File(appSdBase, WIPE_FOLDER_NAME))
+        val useDirect = canWriteRoot || canWriteAppSd
+
         if (!useDirect && card.safTreeUri == null) {
             FormatStateBus.update(
                 FormatRunState.Failed(
-                    "Tiada izin tulis ke kad SD. Sila beri izin SAF atau All Files Access di Tab Info dahulu."
+                    "ROM menyekat akses tulis ke kad SD. Sila pilih folder kad SD melalui 'Pilih SAF' di Tab Info atau guna Format Shizuku."
                 )
             )
             return
@@ -146,10 +151,10 @@ class WipeForegroundService : Service() {
         updateNotification(buildNotification("Langkah 1/3: Memadam fail sedia ada...", 0, true))
 
         var deletedCount = 0
-        if (useDirect) {
-            val root = File(card.mountPath!!)
+        if (canWriteRoot && !card.mountPath.isNullOrBlank()) {
+            val root = File(card.mountPath)
             deletedCount = deleteChildrenDirect(root)
-        } else {
+        } else if (card.safTreeUri != null) {
             val rootDoc = DocumentFile.fromTreeUri(applicationContext, card.safTreeUri!!)
             if (rootDoc == null || !rootDoc.canWrite()) {
                 FormatStateBus.update(
@@ -158,6 +163,9 @@ class WipeForegroundService : Service() {
                 return
             }
             deletedCount = deleteChildrenSaf(rootDoc)
+        } else if (!card.mountPath.isNullOrBlank()) {
+            // Cuba padam melalui laluan akar jika sebahagian fail dibenarkan
+            deletedCount = deleteChildrenDirect(File(card.mountPath))
         }
 
         if (NativeBridge.isCancelled()) {
@@ -182,8 +190,12 @@ class WipeForegroundService : Service() {
         // =====================================================================
         // LANGKAH 2: ZERO-FILL (0x00) SEHINGGA PENUH MENGGUNAKAN RUST NATIVE
         // =====================================================================
-        val wipeDirDirect = if (useDirect) File(card.mountPath!!, WIPE_FOLDER_NAME) else null
-        val wipeDirSaf = if (!useDirect) {
+        val wipeDirDirect = when {
+            canWriteRoot && !card.mountPath.isNullOrBlank() -> File(card.mountPath, WIPE_FOLDER_NAME)
+            canWriteAppSd && appSdBase != null -> File(appSdBase, WIPE_FOLDER_NAME)
+            else -> null
+        }
+        val wipeDirSaf = if (wipeDirDirect == null) {
             val rootDoc = DocumentFile.fromTreeUri(applicationContext, card.safTreeUri!!)
             rootDoc?.findFile(WIPE_FOLDER_NAME) ?: rootDoc?.createDirectory(WIPE_FOLDER_NAME)
         } else {
@@ -197,7 +209,7 @@ class WipeForegroundService : Service() {
             if (useDirect && wipeDirDirect != null && !wipeDirDirect.exists()) {
                 wipeDirDirect.mkdirs()
             }
-            if (!useDirect && wipeDirSaf == null) {
+            if (wipeDirDirect == null && wipeDirSaf == null) {
                 throw IllegalStateException("Gagal mencipta folder sementara .sdprobe_wipe melalui SAF.")
             }
 
@@ -213,7 +225,7 @@ class WipeForegroundService : Service() {
                 val fileName = String.format(Locale.US, "zero_%03d.bin", chunkIdx)
                 val chunkTarget = (plannedZeroBytes - totalZeroWritten).coerceAtMost(MAX_CHUNK_BYTES)
 
-                val pfd = if (useDirect && wipeDirDirect != null) {
+                val pfd = if (wipeDirDirect != null) {
                     val targetFile = File(wipeDirDirect, fileName)
                     ParcelFileDescriptor.open(
                         targetFile,
@@ -314,10 +326,10 @@ class WipeForegroundService : Service() {
             )
         } finally {
             // Wajib bersihkan semua fail sementara zero-fill
-            if (useDirect && wipeDirDirect != null && wipeDirDirect.exists()) {
+            if (wipeDirDirect != null && wipeDirDirect.exists()) {
                 wipeDirDirect.deleteRecursively()
             }
-            if (!useDirect && wipeDirSaf != null && wipeDirSaf.exists()) {
+            if (wipeDirDirect == null && wipeDirSaf != null && wipeDirSaf.exists()) {
                 wipeDirSaf.listFiles().forEach { it.delete() }
                 wipeDirSaf.delete()
             }
@@ -358,10 +370,13 @@ class WipeForegroundService : Service() {
 
     private fun canWriteDirectly(card: SdCardInfo): Boolean {
         if (!card.hasAllFilesAccess || card.mountPath.isNullOrBlank()) return false
+        return canWriteDir(File(card.mountPath, WIPE_FOLDER_NAME))
+    }
+
+    private fun canWriteDir(dir: File): Boolean {
         return try {
-            val dir = File(card.mountPath, WIPE_FOLDER_NAME)
             if (!dir.exists() && !dir.mkdirs()) return false
-            val probe = File(dir, ".probe")
+            val probe = File(dir, "probe_wipe.tmp")
             probe.writeBytes(byteArrayOf(0))
             val ok = probe.exists()
             probe.delete()
