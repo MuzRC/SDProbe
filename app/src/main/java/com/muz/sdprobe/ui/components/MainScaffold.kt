@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -28,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,12 +42,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.muz.sdprobe.core.storage.ShizukuStatus
 import com.muz.sdprobe.core.updater.ApkInstaller
 import com.muz.sdprobe.core.updater.UpdateChecker
 import com.muz.sdprobe.core.updater.UpdateDownloadService
 import com.muz.sdprobe.core.updater.UpdateState
 import com.muz.sdprobe.core.updater.UpdateStateBus
-import com.muz.sdprobe.feature.placeholder.Phase1InfoDashboard
+import com.muz.sdprobe.feature.info.InfoScreen
+import com.muz.sdprobe.feature.info.InfoViewModel
 import com.muz.sdprobe.feature.placeholder.PhasePlaceholderTab
 import com.muz.sdprobe.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
@@ -59,13 +67,30 @@ fun MainScaffold(
     autoInstallSignal: Int
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+
+    val infoViewModel: InfoViewModel = viewModel()
+    val storageState by infoViewModel.snapshot.collectAsState()
     val updateState by UpdateStateBus.state.collectAsState()
 
     var selectedTab by remember { mutableStateOf(NavigationTab.INFO) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var lastAutoInstalledPath by remember { mutableStateOf<String?>(null) }
+
+    // Kemas kini automatik status SD card, kebenaran & Shizuku apabila pulang ke app
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                infoViewModel.refreshAll()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     // Buka dialog update jika ditekan dari notifikasi
     LaunchedEffect(openUpdateSignal) {
@@ -83,6 +108,10 @@ fun MainScaffold(
         }
     }
 
+    val shizukuStatus = storageState.shizukuStatus
+    val isShizukuBoost = shizukuStatus == ShizukuStatus.ACTIVE_SHELL ||
+        shizukuStatus == ShizukuStatus.ACTIVE_ROOT
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -97,18 +126,40 @@ fun MainScaffold(
                         )
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = if (isShizukuBoost) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                            modifier = Modifier.clickable {
+                                if (shizukuStatus == ShizukuStatus.NEEDS_PERMISSION) {
+                                    infoViewModel.requestShizukuPermission()
+                                } else {
+                                    infoViewModel.refreshAll()
+                                }
+                            }
                         ) {
                             Text(
-                                text = "Standard",
+                                text = shizukuStatus.badgeLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = if (isShizukuBoost) {
+                                    MaterialTheme.colorScheme.onSecondary
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                },
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
                 },
                 actions = {
+                    IconButton(onClick = { infoViewModel.refreshAll() }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Imbas Semula SD Card"
+                        )
+                    }
+
                     IconButton(onClick = {
                         showUpdateDialog = true
                         if (updateState is UpdateState.Idle) {
@@ -207,12 +258,7 @@ fun MainScaffold(
 
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedTab) {
-                    NavigationTab.INFO -> Phase1InfoDashboard(
-                        onOpenUpdater = {
-                            showUpdateDialog = true
-                            scope.launch { UpdateChecker.checkNow() }
-                        }
-                    )
+                    NavigationTab.INFO -> InfoScreen(viewModel = infoViewModel)
                     NavigationTab.TEST -> PhasePlaceholderTab(
                         title = "Ujian Ketulenan & Kelajuan",
                         phaseLabel = "Dijadualkan untuk Fasa 3",
