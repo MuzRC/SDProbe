@@ -140,7 +140,7 @@ jobs:
       - name: 5c. Compile Enjin Rust Native (16KB Aligned)
         run: |
           set -euo pipefail
-          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-}"
+          NDK_DIR="${ANDROID_NDK_ROOT:-${ANDROID_NDK_LATEST_HOME:-}}"
           if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
             NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)
           fi
@@ -150,13 +150,14 @@ jobs:
             NDK_DIR="$ANDROID_HOME/ndk/27.2.12479018"
           fi
           export ANDROID_NDK_HOME="$NDK_DIR"
+          export ANDROID_NDK_ROOT="$NDK_DIR"
           echo "NDK Digunakan: $ANDROID_NDK_HOME"
 
           mkdir -p app/src/main/jniLibs
           (
             cd rust_core
             cargo ndk \
-              -p 26 \
+              --platform 26 \
               -t arm64-v8a \
               -t armeabi-v7a \
               -o ../app/src/main/jniLibs \
