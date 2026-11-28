@@ -91,6 +91,30 @@ object NativeBridge {
         return nativeRunSpeedBenchmark(fd, testBytes, callback)
     }
 
+    fun hashFdBlake3(fd: Int, fileSize: Long, quickOnly: Boolean): String {
+        if (!isLoaded) {
+            return """{"hash":"","cancelled":false,"error":"Enjin Rust tidak dimuatkan"}"""
+        }
+        return nativeHashFdBlake3(fd, fileSize, quickOnly)
+    }
+
+    fun batchHashPathsBlake3(paths: Array<String>, quickOnly: Boolean): String {
+        if (!isLoaded) return "[]"
+        return nativeBatchHashPathsBlake3(paths, quickOnly)
+    }
+
+    fun inspectMediaFd(fd: Int, fileSize: Long, ext: String): String {
+        if (!isLoaded) {
+            return """{"corrupt":false,"reason":""}"""
+        }
+        return nativeInspectMediaFd(fd, fileSize, ext)
+    }
+
+    fun batchInspectMediaPaths(paths: Array<String>): String {
+        if (!isLoaded) return "[]"
+        return nativeBatchInspectMediaPaths(paths)
+    }
+
     private external fun nativeEngineInfo(): String
     private external fun nativeRequestCancel()
     private external fun nativeResetCancel()
@@ -116,5 +140,26 @@ object NativeBridge {
         fd: Int,
         testBytes: Long,
         callback: NativeProgressCallback?
+    ): String
+
+    private external fun nativeHashFdBlake3(
+        fd: Int,
+        fileSize: Long,
+        quickOnly: Boolean
+    ): String
+
+    private external fun nativeBatchHashPathsBlake3(
+        paths: Array<String>,
+        quickOnly: Boolean
+    ): String
+
+    private external fun nativeInspectMediaFd(
+        fd: Int,
+        fileSize: Long,
+        ext: String
+    ): String
+
+    private external fun nativeBatchInspectMediaPaths(
+        paths: Array<String>
     ): String
 }

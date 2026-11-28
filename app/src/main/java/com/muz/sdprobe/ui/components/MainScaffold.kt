@@ -52,6 +52,10 @@ import com.muz.sdprobe.core.updater.UpdateChecker
 import com.muz.sdprobe.core.updater.UpdateDownloadService
 import com.muz.sdprobe.core.updater.UpdateState
 import com.muz.sdprobe.core.updater.UpdateStateBus
+import com.muz.sdprobe.feature.audit.AuditRunState
+import com.muz.sdprobe.feature.audit.AuditScreen
+import com.muz.sdprobe.feature.audit.AuditStateBus
+import com.muz.sdprobe.feature.audit.AuditViewModel
 import com.muz.sdprobe.feature.info.InfoScreen
 import com.muz.sdprobe.feature.info.InfoViewModel
 import com.muz.sdprobe.feature.placeholder.PhasePlaceholderTab
@@ -77,10 +81,12 @@ fun MainScaffold(
 
     val infoViewModel: InfoViewModel = viewModel()
     val testViewModel: TestViewModel = viewModel()
+    val auditViewModel: AuditViewModel = viewModel()
 
     val storageState by infoViewModel.snapshot.collectAsState()
     val updateState by UpdateStateBus.state.collectAsState()
     val testRunState by TestStateBus.state.collectAsState()
+    val auditRunState by AuditStateBus.state.collectAsState()
 
     var selectedTab by remember { mutableStateOf(NavigationTab.INFO) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -295,15 +301,44 @@ fun MainScaffold(
                 }
             }
 
+            // Bar ringkas jika imbasan Audit sedang berjalan di latar tab lain
+            val runningAudit = auditRunState as? AuditRunState.Scanning
+            if (runningAudit != null && selectedTab != NavigationTab.AUDIT) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedTab = NavigationTab.AUDIT }
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text(
+                            text = "${runningAudit.stageTitle} (${runningAudit.detailText}) — tekan untuk buka",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        if (runningAudit.progressFraction != null) {
+                            LinearProgressIndicator(
+                                progress = { runningAudit.progressFraction.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedTab) {
                     NavigationTab.INFO -> InfoScreen(viewModel = infoViewModel)
                     NavigationTab.TEST -> TestScreen(viewModel = testViewModel)
-                    NavigationTab.AUDIT -> PhasePlaceholderTab(
-                        title = "Audit Fail Mendalam",
-                        phaseLabel = "Dijadualkan untuk Fasa 4",
-                        description = "Pengesan fail terbesar, fail duplikat (BLAKE3), fail 0-byte dan semakan header media JPG/MP4 yang rosak."
-                    )
+                    NavigationTab.AUDIT -> AuditScreen(viewModel = auditViewModel)
                     NavigationTab.FORMAT -> PhasePlaceholderTab(
                         title = "Format & Deep Wipe",
                         phaseLabel = "Dijadualkan untuk Fasa 5",
