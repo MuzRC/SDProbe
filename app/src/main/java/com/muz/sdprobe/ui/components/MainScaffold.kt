@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -56,9 +57,13 @@ import com.muz.sdprobe.feature.audit.AuditRunState
 import com.muz.sdprobe.feature.audit.AuditScreen
 import com.muz.sdprobe.feature.audit.AuditStateBus
 import com.muz.sdprobe.feature.audit.AuditViewModel
+import com.muz.sdprobe.feature.format.FormatRunState
+import com.muz.sdprobe.feature.format.FormatScreen
+import com.muz.sdprobe.feature.format.FormatStateBus
+import com.muz.sdprobe.feature.format.FormatViewModel
 import com.muz.sdprobe.feature.info.InfoScreen
 import com.muz.sdprobe.feature.info.InfoViewModel
-import com.muz.sdprobe.feature.placeholder.PhasePlaceholderTab
+import com.muz.sdprobe.feature.report.ReportExportDialog
 import com.muz.sdprobe.feature.test.TestRunState
 import com.muz.sdprobe.feature.test.TestScreen
 import com.muz.sdprobe.feature.test.TestStateBus
@@ -82,15 +87,18 @@ fun MainScaffold(
     val infoViewModel: InfoViewModel = viewModel()
     val testViewModel: TestViewModel = viewModel()
     val auditViewModel: AuditViewModel = viewModel()
+    val formatViewModel: FormatViewModel = viewModel()
 
     val storageState by infoViewModel.snapshot.collectAsState()
     val updateState by UpdateStateBus.state.collectAsState()
     val testRunState by TestStateBus.state.collectAsState()
     val auditRunState by AuditStateBus.state.collectAsState()
+    val formatRunState by FormatStateBus.state.collectAsState()
 
     var selectedTab by remember { mutableStateOf(NavigationTab.INFO) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
     var lastAutoInstalledPath by remember { mutableStateOf<String?>(null) }
 
     // Kemas kini automatik status SD card, kebenaran & Shizuku apabila pulang ke app
@@ -174,15 +182,10 @@ fun MainScaffold(
                         )
                     }
 
-                    IconButton(onClick = {
-                        showUpdateDialog = true
-                        if (updateState is UpdateState.Idle) {
-                            scope.launch { UpdateChecker.checkNow() }
-                        }
-                    }) {
+                    IconButton(onClick = { showReportDialog = true }) {
                         Icon(
-                            imageVector = Icons.Rounded.SystemUpdate,
-                            contentDescription = "Semak Kemaskini"
+                            imageVector = Icons.Rounded.Description,
+                            contentDescription = "Eksport Laporan"
                         )
                     }
 
@@ -197,6 +200,16 @@ fun MainScaffold(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
+                            DropdownMenuItem(
+                                text = { Text("Eksport Laporan (TXT / CSV)") },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Description, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    showReportDialog = true
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text("Semak Kemaskini Manual") },
                                 leadingIcon = {
@@ -334,16 +347,46 @@ fun MainScaffold(
                 }
             }
 
+            // Bar ringkas jika Deep Wipe / Format sedang berjalan di latar tab lain
+            val runningFormat = formatRunState as? FormatRunState.Running
+            if (runningFormat != null && selectedTab != NavigationTab.FORMAT) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedTab = NavigationTab.FORMAT }
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        val pctText = runningFormat.progressFraction?.let { "${(it * 100).toInt()}%" } ?: "Berjalan..."
+                        Text(
+                            text = "${runningFormat.stageTitle} ($pctText) — tekan untuk buka",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        if (runningFormat.progressFraction != null) {
+                            LinearProgressIndicator(
+                                progress = { runningFormat.progressFraction.coerceIn(0f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedTab) {
                     NavigationTab.INFO -> InfoScreen(viewModel = infoViewModel)
                     NavigationTab.TEST -> TestScreen(viewModel = testViewModel)
                     NavigationTab.AUDIT -> AuditScreen(viewModel = auditViewModel)
-                    NavigationTab.FORMAT -> PhasePlaceholderTab(
-                        title = "Format & Deep Wipe",
-                        phaseLabel = "Dijadualkan untuk Fasa 5",
-                        description = "Format sebenar melalui Shizuku (sm format) atau Deep Wipe Zero-Fill dengan pengesahan keselamatan berganda."
-                    )
+                    NavigationTab.FORMAT -> FormatScreen(viewModel = formatViewModel)
                 }
             }
         }
@@ -360,6 +403,12 @@ fun MainScaffold(
             onCancelDownload = { UpdateDownloadService.cancel(context) },
             onInstallApk = { apk -> ApkInstaller.launchInstall(context, apk) },
             onDismiss = { showUpdateDialog = false }
+        )
+    }
+
+    if (showReportDialog) {
+        ReportExportDialog(
+            onDismiss = { showReportDialog = false }
         )
     }
 }

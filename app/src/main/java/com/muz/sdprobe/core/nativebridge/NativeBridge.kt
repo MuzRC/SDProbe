@@ -115,6 +115,17 @@ object NativeBridge {
         return nativeBatchInspectMediaPaths(paths)
     }
 
+    fun zeroFillFile(
+        fd: Int,
+        targetBytes: Long,
+        callback: NativeProgressCallback?
+    ): String {
+        if (!isLoaded) {
+            return """{"bytesWritten":0,"hitEnospc":false,"cancelled":false,"avgSpeedMbps":0.0,"error":"Enjin Rust tidak dimuatkan"}"""
+        }
+        return nativeZeroFillFile(fd, targetBytes, callback)
+    }
+
     private external fun nativeEngineInfo(): String
     private external fun nativeRequestCancel()
     private external fun nativeResetCancel()
@@ -161,5 +172,11 @@ object NativeBridge {
 
     private external fun nativeBatchInspectMediaPaths(
         paths: Array<String>
+    ): String
+
+    private external fun nativeZeroFillFile(
+        fd: Int,
+        targetBytes: Long,
+        callback: NativeProgressCallback?
     ): String
 }

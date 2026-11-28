@@ -59,7 +59,14 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- FileProvider untuk memasang APK yang dimuat turun -->
+        <!-- Servis Deep Wipe Zero-Fill latar belakang (WakeLock + dataSync) -->
+        <service
+            android:name=".feature.format.WipeForegroundService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- FileProvider untuk memasang APK & berkongsi laporan TXT/CSV -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

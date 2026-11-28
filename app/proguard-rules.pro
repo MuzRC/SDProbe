@@ -21,6 +21,7 @@
 -dontwarn rikka.shizuku.**
 -dontwarn dev.rikka.shizuku.**
 
-# Kekalkan model kemaskini & servis ujian
+# Kekalkan model kemaskini & servis latar belakang
 -keep class com.muz.sdprobe.core.updater.** { *; }
 -keep class com.muz.sdprobe.feature.test.TestForegroundService { *; }
+-keep class com.muz.sdprobe.feature.format.WipeForegroundService { *; }
