@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muz.sdprobe.core.storage.CidInfo
 import com.muz.sdprobe.core.storage.CidReadStatus
@@ -284,6 +285,13 @@ fun AccessAndEngineCard(
     onOpenAllFiles: () -> Unit,
     onOpenSafPicker: () -> Unit
 ) {
+    val safOkOrOptional = hasSafGrant || hasAllFilesAccess
+    val safDetail = when {
+        hasSafGrant -> "Folder SAF berdaftar"
+        hasAllFilesAccess -> "Pilihan (All Files Access sudah aktif untuk Direct I/O)"
+        else -> "Diperlukan jika All Files Access tidak diaktifkan"
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -309,7 +317,7 @@ fun AccessAndEngineCard(
             }
 
             StatusCheckRow("All Files Access", hasAllFilesAccess)
-            StatusCheckRow("Izin SAF Kad SD", hasSafGrant)
+            StatusCheckRow("Izin SAF Kad SD", safOkOrOptional, detail = safDetail)
             StatusCheckRow("Enjin Rust JNI", rustLoaded, detail = rustInfo)
 
             Row(
@@ -320,7 +328,11 @@ fun AccessAndEngineCard(
                     onClick = onOpenAllFiles,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (hasAllFilesAccess) "All Files ✓" else "Beri All Files")
+                    Text(
+                        text = if (hasAllFilesAccess) "All Files ✓" else "Beri All Files",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Button(
                     onClick = onOpenSafPicker,
@@ -331,7 +343,11 @@ fun AccessAndEngineCard(
                         contentDescription = null,
                         modifier = Modifier.padding(end = 4.dp)
                     )
-                    Text(if (hasSafGrant) "Tukar SAF" else "Pilih SD (SAF)")
+                    Text(
+                        text = if (hasSafGrant) "Tukar SAF" else "Pilih SAF",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -345,7 +361,7 @@ private fun StatusCheckRow(label: String, ok: Boolean, detail: String? = null) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,

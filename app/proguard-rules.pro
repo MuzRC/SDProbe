@@ -9,9 +9,11 @@
     void onProgress(long, long, double);
 }
 
-# Kekalkan Shizuku API, AIDL & UserService (wajib agar refleksi Shizuku tidak gagal di release)
+# Kekalkan Shizuku API, Sui, Binder Server AIDL & UserService (wajib untuk release build)
 -keep class rikka.shizuku.** { *; }
+-keep class rikka.sui.** { *; }
 -keep class dev.rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
 -keep class com.muz.sdprobe.core.storage.IShizukuShellService { *; }
 -keep class com.muz.sdprobe.core.storage.IShizukuShellService$** { *; }
 -keep class com.muz.sdprobe.core.storage.ShizukuShellService {
@@ -19,7 +21,9 @@
     *;
 }
 -dontwarn rikka.shizuku.**
+-dontwarn rikka.sui.**
 -dontwarn dev.rikka.shizuku.**
+-dontwarn moe.shizuku.**
 
 # Kekalkan model kemaskini & servis latar belakang
 -keep class com.muz.sdprobe.core.updater.** { *; }
