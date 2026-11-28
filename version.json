@@ -1,11 +1,11 @@
 {
-  "versionCode": 11,
-  "versionName": "1.0.11",
-  "latestVersion": "1.0.11",
-  "apkUrl": "https://github.com/MuzRC/SDProbe/releases/download/v1.0.11/SDProbe-v1.0.11-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/SDProbe/releases/download/v1.0.11/SDProbe-v1.0.11-signed.apk",
+  "versionCode": 13,
+  "versionName": "1.0.13",
+  "latestVersion": "1.0.13",
+  "apkUrl": "https://github.com/MuzRC/SDProbe/releases/download/v1.0.13/SDProbe-v1.0.13-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/SDProbe/releases/download/v1.0.13/SDProbe-v1.0.13-signed.apk",
   "size": 1993561,
-  "sha256": "6d769df58e3e61a48ab631b08ebc3905917fe8fc362d11ed7e8a646a8f7cbdca",
-  "releaseNotes": "- Add files via upload\n- Fix NDK directory variable assignment in workflow\n- Update cargo-ndk installation action version\n- Add files via upload\n- Add files via upload\n- Add files via upload\n- Add files via upload\n- Add files via upload\n- Add files via upload\n- Create build-apk.yml",
+  "sha256": "1530f15b2f70cb42824f92f751d79420db6f7e0e75dd1d56d2f0993bba59b061",
+  "releaseNotes": "- Add files via upload\n- chore: kemaskini version.json ke v1.0.11 (build 11) [skip ci]",
   "updatedAt": "2026-11-28"
 }
