@@ -66,11 +66,18 @@ fn push_stage_progress(env: &mut JNIEnv, callback: &JObject, permille: u64, spee
 }
 
 fn escape_json(s: &str) -> String {
-    s.replace('\', "\\")
-        .replace('"', "\"")
-        .replace('
-', " ")
-        .replace('', " ")
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push(' '),
+            '\r' => out.push(' '),
+            '\t' => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 pub fn run_speed_benchmark(

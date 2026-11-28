@@ -137,7 +137,7 @@ class UpdateDownloadService : Service() {
                         if (read == -1) break
 
                         if (!magicChecked && read >= 4) {
-                            // APK ialah arkib ZIP bermula dengan PK
+                            // APK ialah arkib ZIP bermula dengan PK (0x50 0x4B 0x03 0x04)
                             val isZip = buffer[0] == 0x50.toByte() &&
                                 buffer[1] == 0x4B.toByte() &&
                                 buffer[2] == 0x03.toByte() &&

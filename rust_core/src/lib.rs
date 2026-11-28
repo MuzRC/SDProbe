@@ -161,7 +161,7 @@ pub extern "system" fn Java_com_muz_sdprobe_core_nativebridge_NativeBridge_nativ
 ) -> jstring {
     let ext_str = env
         .get_string(&ext)
-        .map(|s| s.to_string_lossy().into_owned())
+        .map(String::from)
         .unwrap_or_default();
     let json = audit::inspect_media_fd(fd as i32, file_size.max(0) as u64, &ext_str);
     match env.new_string(json) {
@@ -215,7 +215,7 @@ fn extract_string_array<'local>(
             Ok(obj) if !obj.is_null() => {
                 let jstr = JString::from(obj);
                 env.get_string(&jstr)
-                    .map(|s| s.to_string_lossy().into_owned())
+                    .map(String::from)
                     .unwrap_or_default()
             }
             _ => String::new(),

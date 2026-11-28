@@ -99,12 +99,12 @@ class ShizukuShellService : IShizukuShellService.Stub {
 
         // Utamakan baris mount perkakasan sebenar (exfat/vfat/sdfat/f2fs) berbanding lapisan FUSE/sdcardfs
         val preferred = candidates.firstOrNull { line ->
-            val parts = line.split(Regex("\s+"))
+            val parts = line.split(Regex("\\s+"))
             val fs = parts.getOrNull(2).orEmpty().lowercase()
             fs in setOf("exfat", "vfat", "sdfat", "fat32", "ntfs", "ntfs3", "f2fs", "ext4")
         } ?: candidates.first()
 
-        val parts = preferred.split(Regex("\s+"))
+        val parts = preferred.split(Regex("\\s+"))
         val device = parts.getOrNull(0).orEmpty()
         val fs = parts.getOrNull(2).orEmpty()
         val opts = parts.getOrNull(3).orEmpty()
